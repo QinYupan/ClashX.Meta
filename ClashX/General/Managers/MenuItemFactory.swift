@@ -208,7 +208,7 @@ class MenuItemFactory {
                 proxyMenuItem.state = .on
             }
 
-            proxyMenuItem.submenu = ProxyDelayHistoryMenu(proxy: proxy)
+            proxyMenuItem.submenu = ProxyDelayHistoryMenu(proxy: proxy, testUrl: proxyGroup.displayTestUrl)
 
             submenu.addItem(proxyMenuItem)
         }

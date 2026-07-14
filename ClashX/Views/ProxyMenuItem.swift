@@ -11,6 +11,7 @@ import Cocoa
 class ProxyMenuItem: NSMenuItem {
     let proxyName: String
     let maxProxyNameLength: CGFloat
+    private let testUrl: String?
 
     deinit {
         NotificationCenter.default.removeObserver(self)
@@ -26,15 +27,17 @@ class ProxyMenuItem: NSMenuItem {
          simpleItem: Bool = false) {
         proxyName = proxy.name
         let isBuiltInProxy = ClashProxyType.isBuiltInProxy(proxy)
+        testUrl = group.displayTestUrl
+        let history = proxy.history(for: testUrl)
 
         maxProxyNameLength = simpleItem ? 0 : group.maxProxyNameLength
 
         super.init(title: proxyName, action: selector, keyEquivalent: "")
 
         if (!simpleItem && enableShowUsingView && group.isSpeedTestable) || isBuiltInProxy {
-            view = ProxyItemView(proxy: proxy)
+            view = ProxyItemView(proxy: proxy, testUrl: testUrl)
         } else if !simpleItem {
-            attributedTitle = getAttributedTitle(name: proxyName, delay: proxy.history.last?.delayDisplay)
+            attributedTitle = getAttributedTitle(name: proxyName, delay: history.last?.delayDisplay)
         }
         let selected = group.now == proxy.name
         updateSelected(selected)
@@ -73,10 +76,11 @@ class ProxyMenuItem: NSMenuItem {
             assertionFailure()
             return
         }
-        if info.alive == false {
+        if info.isAlive(for: testUrl) == false {
             updateDelay(NSLocalizedString("fail", comment: ""), rawValue: 0)
         } else {
-            updateDelay(info.history.last?.delayDisplay, rawValue: info.history.last?.delay)
+            let history = info.history(for: testUrl)
+            updateDelay(history.last?.delayDisplay, rawValue: history.last?.delayInt)
         }
     }
 

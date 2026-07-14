@@ -17,7 +17,7 @@ class ProxyItemView: MenuItemBaseView {
 
     static let fixedPlaceHolderWidth: CGFloat = 20 + 50 + 25
 
-    init(proxy: ClashProxy) {
+    init(proxy: ClashProxy, testUrl: String?) {
 		isBuiltInProxy = ClashProxyType.isBuiltInProxy(proxy)
 		
         nameLabel = VibrancyTextField(labelWithString: proxy.name)
@@ -50,7 +50,8 @@ class ProxyItemView: MenuItemBaseView {
         delayLabel.layer?.cornerRadius = 2
         delayLabel.textColor = NSColor.white
 
-        update(str: proxy.history.last?.delayDisplay, value: proxy.history.last?.delay)
+        let history = proxy.history(for: testUrl)
+        update(str: history.last?.delayDisplay, value: history.last?.delayInt)
     }
 
     override func layout() {

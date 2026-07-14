@@ -32,7 +32,7 @@ actor ClashProcess {
 		case stopped, checkingLaunchPath, checkingHelper, preparingConfig, starting, running
 	}
 
-	static let metaCoreMd5 = "WOSHIZIDONGSHENGCHENGDEA"
+	static let metaCoreMd5 = "12472ff0faa9b2f27c3f775682e314c5"
 	private static let metaProcessLabel = "com.metacubex.ClashX.ProxyConfigHelper.meta"
 
 	struct MetaLaunchdStatus {

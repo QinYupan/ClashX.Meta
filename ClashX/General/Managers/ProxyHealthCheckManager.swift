@@ -20,8 +20,8 @@ final class ProxyHealthCheckManager {
         await ApiRequest.healthCheck(proxy: name)
     }
 
-    func getGroupDelay(groupName: ClashProxyName) async -> [String: Int] {
-        await ApiRequest.getGroupDelay(groupName: groupName)
+    func getGroupDelay(groupName: ClashProxyName, url: String? = nil) async -> [String: Int] {
+        await ApiRequest.getGroupDelay(groupName: groupName, url: url)
     }
 
     func healthCheckOnNetworkChange() async {

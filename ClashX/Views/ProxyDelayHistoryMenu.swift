@@ -11,8 +11,10 @@ import FlexibleDiff
 
 class ProxyDelayHistoryMenu: NSMenu {
     var currentHistory: [ClashProxySpeedHistory]?
+    private let testUrl: String?
 
-    init(proxy: ClashProxy) {
+    init(proxy: ClashProxy, testUrl: String?) {
+        self.testUrl = testUrl
         super.init(title: "")
         updateHistoryMenu(proxy: proxy)
         NotificationCenter.default.addObserver(self, selector: #selector(proxyInfoDidUpdate(note:)), name: .proxyUpdate(for: proxy.name), object: nil)
@@ -33,7 +35,7 @@ class ProxyDelayHistoryMenu: NSMenu {
     }
 
     private func updateHistoryMenu(proxy: ClashProxy) {
-        let historys = Array(proxy.history.reversed())
+        let historys = Array(proxy.history(for: testUrl).reversed())
         let change = Changeset(previous: currentHistory, current: historys, identifier: { $0.time })
         currentHistory = historys
         if change.moves.isEmpty && change.mutations.isEmpty {

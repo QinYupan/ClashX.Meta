@@ -145,12 +145,12 @@ class MetaTask: NSObject {
             ])
         }
 
-        guard let data: Data = try? await run(
+        guard let bytes: [UInt8] = try? await run(
             .name("curl"),
             arguments: Arguments(args),
-            output: .data(limit: 65536)
+            output: .bytes(limit: 65536)
         ).standardOutput,
-              let str = try? JSONDecoder().decode(MetaCurl.self, from: data),
+              let str = try? JSONDecoder().decode(MetaCurl.self, from: Data(bytes)),
               (str.hello == "clash.meta" || str.hello == "mihomo") else {
             return false
         }

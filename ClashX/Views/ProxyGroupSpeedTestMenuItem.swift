@@ -45,7 +45,7 @@ class ProxyGroupSpeedTestMenuItem: NSMenuItem {
     @objc func healthCheck() {
         guard testType == .reTest else { return }
 		Task {
-			_ = await ProxyHealthCheckManager.shared.getGroupDelay(groupName: proxyGroup.name)
+			_ = await ProxyHealthCheckManager.shared.getGroupDelay(groupName: proxyGroup.name, url: proxyGroup.displayTestUrl)
 		}
         menu?.cancelTracking()
     }
@@ -99,7 +99,7 @@ private class ProxyGroupSpeedTestMenuItemView: MenuItemBaseView {
         enclosingMenuItem?.isEnabled = false
         setNeedsDisplay()
 
-        let delays = await ProxyHealthCheckManager.shared.getGroupDelay(groupName: group.name)
+        let delays = await ProxyHealthCheckManager.shared.getGroupDelay(groupName: group.name, url: group.displayTestUrl)
         guard let menu = enclosingMenuItem else { return }
 
         group.all?.forEach { proxyName in

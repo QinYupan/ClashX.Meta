@@ -123,12 +123,19 @@ class ClashProxySpeedHistory: Codable {
     lazy var displayString: String = "\(dateDisplay) \(delayDisplay)"
 }
 
+private struct ClashProxySpeedTestResult: Codable {
+    let alive: Bool?
+    let history: [ClashProxySpeedHistory]
+}
+
 class ClashProxy: Codable {
 	let id: String?
     let name: ClashProxyName
     let type: ClashProxyType
     let all: [ClashProxyName]?
     let history: [ClashProxySpeedHistory]
+    private let extra: [String: ClashProxySpeedTestResult]?
+    let testUrl: String?
     let now: ClashProxyName?
     let alive: Bool?
     weak var enclosingResp: ClashProxyResp?
@@ -172,7 +179,25 @@ class ClashProxy: Codable {
     lazy var isSpeedTestable: Bool = !speedtestAble.isEmpty
 
     private enum CodingKeys: String, CodingKey {
-        case type, all, history, now, name, udp, xudp, tfo, id, alive, hidden
+        case type, all, history, extra, testUrl, now, name, udp, xudp, tfo, id, alive, hidden
+    }
+
+    func history(for testUrl: String?) -> [ClashProxySpeedHistory] {
+        guard let testUrl, !testUrl.isEmpty else { return history }
+        return extra?[testUrl]?.history ?? []
+    }
+
+    func isAlive(for testUrl: String?) -> Bool? {
+        guard let testUrl, !testUrl.isEmpty else { return alive }
+        return extra?[testUrl]?.alive
+    }
+
+    var displayTestUrl: String? {
+        if let testUrl, !testUrl.isEmpty { return testUrl }
+        return all?
+            .compactMap { enclosingResp?.proxiesMap[$0] }
+            .first { $0.type.isAutoGroup && !($0.testUrl ?? "").isEmpty }?
+            .testUrl
     }
 
     lazy var maxProxyNameLength: CGFloat = {
