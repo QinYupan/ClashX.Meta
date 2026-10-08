@@ -1,0 +1,133 @@
+import json
+import os
+from pathlib import Path
+import plistlib
+import subprocess
+import tempfile
+import zipfile
+
+
+MOCK = """#!/usr/bin/env python3
+import json, os, pathlib, subprocess, sys
+name = pathlib.Path(sys.argv[0]).name
+state_path = pathlib.Path(os.environ["INSTALL_TEST_STATE"])
+state = json.loads(state_path.read_text())
+fault = os.environ.get("INSTALL_TEST_FAULT", "")
+args = sys.argv[1:]
+state["calls"].append(name)
+code = 0
+if name == "osascript":
+    state["quits"] += 1
+    if fault == "quit-fails" or fault == "rollback-quit-fails" and state["quits"] > 1:
+        code = 1
+    else:
+        state["running"] = False
+elif name == "pgrep":
+    code = 0 if state["running"] else 1
+elif name == "open":
+    marker = (pathlib.Path(args[0]) / "marker").read_text()
+    if fault == "reopen-fails" and marker == "old":
+        code = 1
+    else:
+        state["running"] = True
+        state["active"] = marker
+elif name == "curl":
+    version = "v1.19.32" if fault not in ["startup-fails", "rollback-quit-fails", "park-fails", "restore-fails", "reopen-fails"] else "v1.19.28"
+    print(json.dumps({"version": version}))
+elif name == "mv":
+    if fault == "promote-fails" and ".clashx-meta-install." in args[0] and args[0].endswith("ClashX Meta.app"):
+        code = 1
+    elif fault == "park-fails" and args[1].endswith("/failed.app"):
+        code = 1
+    elif fault == "restore-fails" and ".backup-" in args[0]:
+        code = 1
+    else:
+        code = subprocess.run(["/bin/mv", *args]).returncode
+state_path.write_text(json.dumps(state))
+sys.exit(code)
+"""
+
+
+def run_case(fault="", check_only=False, invalid_version=False):
+    source = Path(__file__).with_name("install-local-release.sh").read_text()
+    with tempfile.TemporaryDirectory(prefix="clashx-install-test-") as temporary:
+        root = Path(temporary)
+        applications = root / "Applications"
+        applications.mkdir()
+        target = applications / "ClashX Meta.app"
+        target.mkdir()
+        (target / "marker").write_text("old")
+        state_path = root / "state.json"
+        state_path.write_text(json.dumps({"running": True, "active": "old", "quits": 0, "calls": []}))
+        commands = root / "bin"
+        commands.mkdir()
+        mock = commands / "mock"
+        mock.write_text(MOCK)
+        mock.chmod(0o755)
+        for name in ["codesign", "osascript", "pgrep", "open", "defaults", "curl", "sleep", "mv"]:
+            (commands / name).symlink_to(mock)
+        installer = root / "install.sh"
+        installer.write_text(source.replace("/Applications/", f"{applications}/"))
+        archive = root / "app.zip"
+        with zipfile.ZipFile(archive, "w") as package:
+            package.writestr("ClashX Meta.app/marker", "new")
+            package.writestr(
+                "ClashX Meta.app/Contents/Info.plist",
+                plistlib.dumps({
+                    "CFBundleShortVersionString": "v1.0" if invalid_version else "v1.4.43",
+                    "CFBundleVersion": "741",
+                    "coreVersion": "v1.19.32",
+                }),
+            )
+        environment = {
+            **os.environ,
+            "PATH": f"{commands}:{os.environ['PATH']}",
+            "TMPDIR": str(root),
+            "INSTALL_TEST_STATE": str(state_path),
+            "INSTALL_TEST_FAULT": fault,
+        }
+        arguments = ["bash", str(installer)]
+        if check_only:
+            arguments.append("--check")
+        result = subprocess.run(
+            [*arguments, str(archive)], env=environment, text=True,
+            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=20,
+        )
+        state = json.loads(state_path.read_text())
+        backups = list(applications.glob("ClashX Meta.app.backup-*"))
+        expected_failure = bool(fault or invalid_version)
+        assert (result.returncode != 0) == expected_failure, result.stdout
+        if fault in ["rollback-quit-fails", "park-fails"]:
+            assert (target / "marker").read_text() == "new"
+            assert len(backups) == 1 and (backups[0] / "marker").read_text() == "old"
+            assert "自动恢复中止" in result.stdout if fault == "rollback-quit-fails" else "无法移走失败应用" in result.stdout
+        elif fault == "restore-fails":
+            assert not target.exists()
+            assert len(backups) == 1 and (backups[0] / "marker").read_text() == "old"
+            assert "无法恢复原应用" in result.stdout
+        elif fault == "reopen-fails":
+            assert (target / "marker").read_text() == "old"
+            assert not backups and not state["running"]
+            assert "原应用文件已恢复，但启动失败" in result.stdout
+        elif expected_failure or check_only:
+            assert (target / "marker").read_text() == "old", result.stdout
+            assert not backups, result.stdout
+            assert state["running"] and state["active"] == "old", result.stdout
+        else:
+            assert (target / "marker").read_text() == "new"
+            assert len(backups) == 1 and (backups[0] / "marker").read_text() == "old"
+            assert state["running"] and state["active"] == "new"
+            assert "安装完成" in result.stdout, result.stdout
+        if check_only or invalid_version:
+            assert not any(name in state["calls"] for name in ["osascript", "open", "mv", "defaults"])
+        if fault in ["rollback-quit-fails", "park-fails", "restore-fails", "reopen-fails"]:
+            assert list(applications.glob(".clashx-meta-install.*"))
+        print(f"PASS {fault or ('invalid-version' if invalid_version else 'check-only' if check_only else 'install')}")
+
+
+if __name__ == "__main__":
+    run_case(check_only=True)
+    run_case(invalid_version=True)
+    run_case()
+    for fault in ["quit-fails", "promote-fails", "startup-fails", "rollback-quit-fails", "park-fails", "restore-fails", "reopen-fails"]:
+        run_case(fault=fault)

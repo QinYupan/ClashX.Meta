@@ -34,6 +34,32 @@
 
 - 编译并运行。
 
+### 本地定制构建
+
+客户端基于 v1.4.43，当前本地构建号为 741，内置 Mihomo v1.19.32。
+Debug 和 Release 的版本号保存在 Xcode 项目设置中；内核版本由 `ClashX/Info.plist` 的 `coreVersion` 标识。
+
+复用已解析依赖的 DerivedData 目录构建：
+
+```sh
+xcodebuild -project ClashX.xcodeproj -scheme 'ClashX Meta' \
+  -configuration Release -derivedDataPath "$DERIVED" \
+  -disableAutomaticPackageResolution CODE_SIGNING_ALLOWED=NO build
+```
+
+`DERIVED` 应指向已有的 Xcode 构建缓存目录。安装前须对生成的应用进行签名校验，退出正在运行的客户端，并备份旧应用。内置内核更新时须同步 `ClashProcess.metaCoreMd5`，否则启动校验会失败。定制客户端应关闭 Sparkle 自动更新。
+
+将签名后的应用用 `ditto -c -k --sequesterRsrc --keepParent` 打包为 ZIP 后，执行：
+
+```sh
+bash scripts/install-local-release.sh --check "/path/to/ClashX Meta.zip"
+bash scripts/install-local-release.sh "/path/to/ClashX Meta.zip"
+```
+
+`--check` 仅解包并校验签名与发布版本。安装命令先在 `/Applications` 暂存应用，再退出旧客户端、保留带时间戳的备份、替换应用并启动。默认控制接口 `127.0.0.1:9090` 必须在启动后返回 Mihomo v1.19.32，否则尝试恢复旧应用。恢复步骤失败时保留备份和暂存目录，并报告错误。安装会短暂中断代理，不会重启 macOS。
+
+运行 `python3 scripts/test_install_local_release.py` 可在临时目录中验证安装及恢复失败流程；测试替换进程控制命令，不操作已安装的应用。
+
 ## 配置
 
 默认配置目录是 `$HOME/.config/clash.meta`

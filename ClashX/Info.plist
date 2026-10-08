@@ -66,6 +66,8 @@
 	</array>
 	<key>CFBundleVersion</key>
 	<string>$(CURRENT_PROJECT_VERSION)</string>
+	<key>coreVersion</key>
+	<string>v1.19.32</string>
 	<key>Fabric</key>
 	<dict>
 		<key>APIKey</key>
