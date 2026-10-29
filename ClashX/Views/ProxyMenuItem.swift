@@ -11,7 +11,13 @@ import Cocoa
 class ProxyMenuItem: NSMenuItem {
     let proxyName: String
     let maxProxyNameLength: CGFloat
+    private let groupName: String
     private let testUrl: String?
+    private let simpleItem: Bool
+    private var currentDelay: String?
+    private(set) var sortDelay: Int?
+    private(set) var sortsBeforeRegions: Bool
+    private var switchDetail: String?
 
     deinit {
         NotificationCenter.default.removeObserver(self)
@@ -27,18 +33,28 @@ class ProxyMenuItem: NSMenuItem {
          simpleItem: Bool = false) {
         proxyName = proxy.name
         let isBuiltInProxy = ClashProxyType.isBuiltInProxy(proxy)
+        sortsBeforeRegions = isBuiltInProxy || ClashProxyType.isProxyGroup(proxy)
+        groupName = group.name
         testUrl = group.displayTestUrl
-        let history = proxy.history(for: testUrl)
+        self.simpleItem = simpleItem
+        let history = group.latestBatchHistory(for: proxy, testUrl: testUrl)
+        currentDelay = history?.delayDisplay
+        sortDelay = history?.delayInt
+        let switchEvent = MenuItemFactory.latestSwitchEvent(for: group.name)
+        switchDetail = switchEvent?.proxyName == proxy.name ? switchEvent?.detail : nil
 
         maxProxyNameLength = simpleItem ? 0 : group.maxProxyNameLength
 
         super.init(title: proxyName, action: selector, keyEquivalent: "")
 
         if (!simpleItem && enableShowUsingView && group.isSpeedTestable) || isBuiltInProxy {
-            view = ProxyItemView(proxy: proxy, testUrl: testUrl)
+            view = ProxyItemView(proxy: proxy, history: history, switchDetail: switchDetail)
         } else if !simpleItem {
-            attributedTitle = getAttributedTitle(name: proxyName, delay: history.last?.delayDisplay)
+            attributedTitle = getAttributedTitle(name: markedProxyName, delay: currentDelay)
+        } else {
+            title = markedProxyName
         }
+        toolTip = switchDetail
         let selected = group.now == proxy.name
         updateSelected(selected)
 
@@ -76,11 +92,16 @@ class ProxyMenuItem: NSMenuItem {
             assertionFailure()
             return
         }
+        guard let group = info.enclosingResp?.proxiesMap[groupName],
+              let history = group.latestBatchHistory(for: info, testUrl: testUrl)
+        else {
+            updateDelay(nil, rawValue: nil)
+            return
+        }
         if info.isAlive(for: testUrl) == false {
             updateDelay(NSLocalizedString("fail", comment: ""), rawValue: 0)
         } else {
-            let history = info.history(for: testUrl)
-            updateDelay(history.last?.delayDisplay, rawValue: history.last?.delayInt)
+            updateDelay(history.delayDisplay, rawValue: history.delayInt)
         }
     }
 
@@ -89,6 +110,7 @@ class ProxyMenuItem: NSMenuItem {
         guard ClashProxyType.isProxyGroup(group) else { return }
         let selected = group.now == proxyName
         updateSelected(selected)
+        updateSwitchMarker(MenuItemFactory.latestSwitchEvent(for: group.name))
     }
 
     private func updateSelected(_ selected: Bool) {
@@ -100,10 +122,30 @@ class ProxyMenuItem: NSMenuItem {
     }
 
     private func updateDelay(_ delay: String?, rawValue: Int?) {
+        currentDelay = delay
+        sortDelay = rawValue
         if enableShowUsingView {
             (view as? ProxyItemView)?.update(str: delay, value: rawValue)
+        } else if simpleItem {
+            title = markedProxyName
         } else {
-            attributedTitle = getAttributedTitle(name: proxyName, delay: delay)
+            attributedTitle = getAttributedTitle(name: markedProxyName, delay: delay)
+        }
+    }
+
+    private var markedProxyName: String {
+        switchDetail == nil ? proxyName : "\(proxyName)  ↻"
+    }
+
+    private func updateSwitchMarker(_ event: ProxySwitchEvent?) {
+        switchDetail = event?.proxyName == proxyName ? event?.detail : nil
+        toolTip = switchDetail
+        if let view = view as? ProxyItemView {
+            view.updateSwitchMarker(detail: switchDetail)
+        } else if simpleItem {
+            title = markedProxyName
+        } else {
+            attributedTitle = getAttributedTitle(name: markedProxyName, delay: currentDelay)
         }
     }
 }

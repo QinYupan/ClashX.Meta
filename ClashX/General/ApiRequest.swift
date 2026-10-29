@@ -277,12 +277,16 @@ class ApiRequest {
         }
     }
 
-    static func getGroupDelay(groupName: String, url: String? = nil) async -> [String: Int] {
+    static func getGroupDelay(groupName: String,
+                              url: String? = nil,
+                              expectedStatus: String? = nil) async -> [String: Int] {
         do {
             return try await req(
                 "/group/\(groupName.encoded)/delay",
                 method: .GET,
-                parameters: ["timeout": 2500, "url": url ?? ConfigManager.shared.benchMarkUrl]
+                parameters: ["timeout": 2500,
+                             "url": url ?? ConfigManager.shared.benchMarkUrl,
+                             "expected": expectedStatus ?? ""]
             )
             .validate()
             .responseDecodable([String: Int].self)

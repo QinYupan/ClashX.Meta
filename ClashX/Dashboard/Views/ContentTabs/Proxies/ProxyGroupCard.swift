@@ -237,7 +237,9 @@ struct ProxyGroupCard: View {
 		guard !isTesting else { return }
 		isTesting = true
 		defer { isTesting = false }
-		let delays = await ProxyHealthCheckManager.shared.getGroupDelay(groupName: proxyGroup.name)
+		let delays = await ProxyHealthCheckManager.shared.getGroupDelay(groupName: proxyGroup.name,
+																	 url: proxyGroup.testUrl,
+																	 expectedStatus: proxyGroup.expectedStatus)
 		proxyGroup.proxies.enumerated().forEach {
 			var delay = 0
 			if let d = delays[$0.element.name], d != 0 {

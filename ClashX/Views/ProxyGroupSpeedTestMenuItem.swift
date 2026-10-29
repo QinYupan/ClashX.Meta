@@ -29,12 +29,20 @@ class ProxyGroupSpeedTestMenuItem: NSMenuItem {
 
         switch testType {
         case .benchmark:
-            view = ProxyGroupSpeedTestMenuItemView(testType.title)
+            view = ProxyGroupSpeedTestMenuItemView(testType.title, time: group.latestBatchTime(for: group.displayTestUrl))
+            NotificationCenter.default.addObserver(self,
+                                                   selector: #selector(proxyGroupInfoUpdate(note:)),
+                                                   name: .proxyUpdate(for: group.name),
+                                                   object: nil)
         case .reTest:
             title = testType.title
         case .unknown:
             assertionFailure()
         }
+    }
+
+    deinit {
+        NotificationCenter.default.removeObserver(self)
     }
 
     @available(*, unavailable)
@@ -45,9 +53,22 @@ class ProxyGroupSpeedTestMenuItem: NSMenuItem {
     @objc func healthCheck() {
         guard testType == .reTest else { return }
 		Task {
-			_ = await ProxyHealthCheckManager.shared.getGroupDelay(groupName: proxyGroup.name, url: proxyGroup.displayTestUrl)
+			let group = await currentProxyGroup()
+            _ = await ProxyHealthCheckManager.shared.getGroupDelay(groupName: group.name,
+                                                                   url: group.displayTestUrl,
+                                                                   expectedStatus: group.displayExpectedStatus)
 		}
         menu?.cancelTracking()
+    }
+
+    func currentProxyGroup() async -> ClashProxy {
+        let response = await ApiRequest.getMergedProxyData()
+        return response.proxiesMap[proxyGroup.name] ?? proxyGroup
+    }
+
+    @objc private func proxyGroupInfoUpdate(note: Notification) {
+        guard let group = note.object as? ClashProxy else { return }
+        (view as? ProxyGroupSpeedTestMenuItemView)?.update(time: group.latestBatchTime(for: group.displayTestUrl))
     }
 }
 
@@ -59,16 +80,27 @@ extension ProxyGroupSpeedTestMenuItem: ProxyGroupMenuHighlightDelegate {
 
 private class ProxyGroupSpeedTestMenuItemView: MenuItemBaseView {
     private let label: NSTextField
+    private let timeLabel: NSTextField
 
-    init(_ title: String) {
+    private static let timeFormatter: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.dateFormat = "HH:mm:ss"
+        return formatter
+    }()
+
+    init(_ title: String, time: Date?) {
         label = VibrancyTextField(labelWithString: title)
+        timeLabel = NSTextField(labelWithString: "")
         label.font = type(of: self).labelFont
+        timeLabel.font = NSFont.monospacedDigitSystemFont(ofSize: 11, weight: .regular)
         label.sizeToFit()
-        let rect = NSRect(x: 0, y: 0, width: label.bounds.width + 40, height: 20)
+        let rect = NSRect(x: 0, y: 0, width: label.bounds.width + 120, height: 20)
         super.init(frame: rect, autolayout: false)
         addSubview(label)
-        label.frame = NSRect(x: 20, y: 0, width: label.bounds.width, height: 20)
+        addSubview(timeLabel)
         label.textColor = NSColor.labelColor
+        timeLabel.textColor = NSColor.secondaryLabelColor
+        update(time: time)
     }
 
     @available(*, unavailable)
@@ -77,11 +109,24 @@ private class ProxyGroupSpeedTestMenuItemView: MenuItemBaseView {
     }
 
     override var cells: [NSCell?] {
-        return [label.cell]
+        return [label.cell, timeLabel.cell]
     }
 
     override var labels: [NSTextField] {
         return [label]
+    }
+
+    override func layout() {
+        super.layout()
+        label.frame = NSRect(x: 20, y: 0, width: label.bounds.width, height: 20)
+        timeLabel.sizeToFit()
+        timeLabel.frame.origin = NSPoint(x: bounds.width - timeLabel.bounds.width - 20,
+                                         y: (bounds.height - timeLabel.bounds.height) / 2)
+    }
+
+    func update(time: Date?) {
+        timeLabel.stringValue = time.map(Self.timeFormatter.string(from:)) ?? ""
+        needsLayout = true
     }
 
     override func didClickView() {
@@ -92,14 +137,16 @@ private class ProxyGroupSpeedTestMenuItemView: MenuItemBaseView {
 
     @MainActor
     private func startBenchmark() async {
-        guard let group = (enclosingMenuItem as? ProxyGroupSpeedTestMenuItem)?.proxyGroup
-        else { return }
+        guard let menuItem = enclosingMenuItem as? ProxyGroupSpeedTestMenuItem else { return }
+        let group = await menuItem.currentProxyGroup()
 
         label.stringValue = NSLocalizedString("Testing", comment: "")
         enclosingMenuItem?.isEnabled = false
         setNeedsDisplay()
 
-        let delays = await ProxyHealthCheckManager.shared.getGroupDelay(groupName: group.name, url: group.displayTestUrl)
+        let delays = await ProxyHealthCheckManager.shared.getGroupDelay(groupName: group.name,
+                                                                        url: group.displayTestUrl,
+                                                                        expectedStatus: group.displayExpectedStatus)
         guard let menu = enclosingMenuItem else { return }
 
         group.all?.forEach { proxyName in
@@ -119,6 +166,7 @@ private class ProxyGroupSpeedTestMenuItemView: MenuItemBaseView {
         }
 
         label.stringValue = menu.title
+        update(time: Date())
         menu.isEnabled = true
         setNeedsDisplay()
     }

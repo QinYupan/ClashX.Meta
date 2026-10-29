@@ -20,8 +20,10 @@ final class ProxyHealthCheckManager {
         await ApiRequest.healthCheck(proxy: name)
     }
 
-    func getGroupDelay(groupName: ClashProxyName, url: String? = nil) async -> [String: Int] {
-        await ApiRequest.getGroupDelay(groupName: groupName, url: url)
+    func getGroupDelay(groupName: ClashProxyName,
+                       url: String? = nil,
+                       expectedStatus: String? = nil) async -> [String: Int] {
+        await ApiRequest.getGroupDelay(groupName: groupName, url: url, expectedStatus: expectedStatus)
     }
 
     func healthCheckOnNetworkChange() async {
@@ -88,6 +90,9 @@ final class ProxyHealthCheckManager {
         }
 
         let resp = await ApiRequest.getMergedProxyData()
+        let testableGroups = resp.proxyGroups.filter {
+            $0.type == .select && !($0.displayTestUrl ?? "").isEmpty
+        }
 
         await withTaskGroup(of: Void.self) { group in
             resp.enclosingProviderResp?.providers.forEach { name, _ in
@@ -96,9 +101,11 @@ final class ProxyHealthCheckManager {
                 }
             }
 
-            resp.proxiesMap["GLOBAL"]?.all?.forEach { proxy in
+            testableGroups.forEach { proxyGroup in
                 group.addTask {
-                    _ = await ApiRequest.getProxyDelay(proxyName: proxy)
+                    _ = await self.getGroupDelay(groupName: proxyGroup.name,
+                                                 url: proxyGroup.displayTestUrl,
+                                                 expectedStatus: proxyGroup.displayExpectedStatus)
                 }
             }
         }

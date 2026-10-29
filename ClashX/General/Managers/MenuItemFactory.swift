@@ -12,6 +12,7 @@ import SwiftyJSON
 
 class MenuItemFactory {
     private static var cachedProxyData: ClashProxyResp?
+    private static var latestSwitchEvents = [ClashProxyName: ProxySwitchEvent]()
 
 	static var useViewToRenderProxy: Bool = AppDelegate.isAboveMacOS152
 
@@ -32,7 +33,10 @@ class MenuItemFactory {
     @MainActor
     static func refreshExistingMenuItems() async {
         let info = await ApiRequest.getMergedProxyData()
-        if info.proxiesMap.keys != cachedProxyData?.proxiesMap.keys {
+        let proxyListChanged = info.proxiesMap.keys != cachedProxyData?.proxiesMap.keys
+        recordAutomaticSwitches(from: cachedProxyData, to: info)
+        cachedProxyData = info
+        if proxyListChanged {
             await refreshMenuItems(mergedData: info)
             return
         }
@@ -45,9 +49,52 @@ class MenuItemFactory {
     @MainActor
     static func recreateProxyMenuItems() async {
         let proxyInfo = await ApiRequest.getMergedProxyData()
+        latestSwitchEvents.removeAll()
         cachedProxyData = proxyInfo
         await refreshMenuItems(mergedData: proxyInfo)
     }
+
+    static func latestSwitchEvent(for group: ClashProxyName) -> ProxySwitchEvent? {
+        latestSwitchEvents[group]
+    }
+
+    private static func recordAutomaticSwitches(from oldData: ClashProxyResp?, to newData: ClashProxyResp) {
+        guard let oldData else { return }
+
+        for group in newData.proxyGroups where [.urltest, .fallback].contains(group.type) {
+            guard let oldName = oldData.proxiesMap[group.name]?.now,
+                  let newName = group.now,
+                  oldName != newName else { continue }
+
+            let testUrl = group.displayTestUrl
+            let reason: String
+            if group.all?.contains(oldName) != true {
+                reason = "旧节点已移除"
+            } else if newData.proxiesMap[oldName]?.isAlive(for: testUrl) == false {
+                reason = "旧节点失败"
+            } else if let oldProxy = newData.proxiesMap[oldName],
+                      let oldDelay = group.latestBatchHistory(for: oldProxy, testUrl: testUrl)?.delayInt,
+                      let newProxy = newData.proxiesMap[newName],
+                      let newDelay = group.latestBatchHistory(for: newProxy, testUrl: testUrl)?.delayInt,
+                      newDelay < oldDelay {
+                reason = "延迟更低（\(oldDelay) → \(newDelay) ms）"
+            } else {
+                reason = "内核重新选择"
+            }
+
+            let time = group.latestBatchTime(for: testUrl) ?? Date()
+            latestSwitchEvents[group.name] = ProxySwitchEvent(
+                proxyName: newName,
+                detail: "\(switchTimeFormatter.string(from: time))｜\(reason)｜\(oldName) → \(newName)"
+            )
+        }
+    }
+
+    private static let switchTimeFormatter: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.dateFormat = "HH:mm:ss"
+        return formatter
+    }()
 
     @MainActor
     static func recreateRuleProvidersMenuItems() async {

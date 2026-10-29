@@ -40,6 +40,8 @@ class DBProxyGroup: ObservableObject, Identifiable {
 	let id = UUID().uuidString
 	@Published var name: ClashProxyName
 	@Published var type: ClashProxyType
+	var testUrl: String?
+	var expectedStatus: String?
 	@Published var now: ClashProxyName? {
 		didSet {
 			currentProxy = proxies.first {
@@ -61,6 +63,8 @@ class DBProxyGroup: ObservableObject, Identifiable {
     init(_ group: ClashProxy, resp: ClashProxyResp) {
         name = group.name
         type = group.type
+        testUrl = group.displayTestUrl
+        expectedStatus = group.displayExpectedStatus
         now = group.now
         hidden = group.hidden ?? false
         isOpen = !ProxyGroupCollapseStore.shared.isCollapsed(group.name)
@@ -77,6 +81,8 @@ class DBProxyGroup: ObservableObject, Identifiable {
     func update(from other: DBProxyGroup) {
         name = other.name
         type = other.type
+        testUrl = other.testUrl
+        expectedStatus = other.expectedStatus
         hidden = other.hidden
         now = other.now
         proxies = other.proxies

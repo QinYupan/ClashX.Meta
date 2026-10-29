@@ -11,17 +11,19 @@ import Cocoa
 class ProxyItemView: MenuItemBaseView {
     let nameLabel: NSTextField
     let delayLabel: NSTextField
+    private let switchLabel: NSTextField
     var imageView: NSImageView?
 	
 	let isBuiltInProxy: Bool
 
     static let fixedPlaceHolderWidth: CGFloat = 20 + 50 + 25
 
-    init(proxy: ClashProxy, testUrl: String?) {
+    init(proxy: ClashProxy, history: ClashProxySpeedHistory?, switchDetail: String?) {
 		isBuiltInProxy = ClashProxyType.isBuiltInProxy(proxy)
 		
         nameLabel = VibrancyTextField(labelWithString: proxy.name)
         delayLabel = VibrancyTextField(labelWithString: "").setup(allowsVibrancy: false)
+        switchLabel = VibrancyTextField(labelWithString: "↻")
         let cell = PaddedNSTextFieldCell()
         cell.widthPadding = 2
         if #available(macOS 11, *) {
@@ -33,11 +35,14 @@ class ProxyItemView: MenuItemBaseView {
         super.init(autolayout: false)
         effectView.addSubview(nameLabel)
         effectView.addSubview(delayLabel)
+        effectView.addSubview(switchLabel)
 
         nameLabel.translatesAutoresizingMaskIntoConstraints = false
         delayLabel.translatesAutoresizingMaskIntoConstraints = false
 
         nameLabel.font = type(of: self).labelFont
+        switchLabel.font = NSFont.menuBarFont(ofSize: 12)
+        switchLabel.textColor = NSColor.secondaryLabelColor
         if #available(macOS 11, *) {
             delayLabel.font = NSFont.monospacedDigitSystemFont(ofSize: 9, weight: .medium)
         } else {
@@ -50,8 +55,8 @@ class ProxyItemView: MenuItemBaseView {
         delayLabel.layer?.cornerRadius = 2
         delayLabel.textColor = NSColor.white
 
-        let history = proxy.history(for: testUrl)
-        update(str: history.last?.delayDisplay, value: history.last?.delayInt)
+        update(str: history?.delayDisplay, value: history?.delayInt)
+        updateSwitchMarker(detail: switchDetail)
     }
 
     override func layout() {
@@ -67,6 +72,9 @@ class ProxyItemView: MenuItemBaseView {
                                   y: (effectView.bounds.height - delayLabel.bounds.height) / 2,
                                   width: delayLabel.bounds.width,
                                   height: delayLabel.bounds.height)
+        switchLabel.sizeToFit()
+        switchLabel.frame.origin = CGPoint(x: delayLabel.frame.minX - switchLabel.bounds.width - 5,
+                                           y: (effectView.bounds.height - switchLabel.bounds.height) / 2)
     }
 	
 	func updateBuiltIn() {
@@ -117,6 +125,12 @@ class ProxyItemView: MenuItemBaseView {
         }
     }
 
+    func updateSwitchMarker(detail: String?) {
+        switchLabel.isHidden = detail == nil
+        switchLabel.toolTip = detail
+        needsLayout = true
+    }
+
     @available(*, unavailable)
     required init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
@@ -127,7 +141,7 @@ class ProxyItemView: MenuItemBaseView {
     }
 
     override var cells: [NSCell?] {
-        return [nameLabel.cell, imageView?.cell]
+        return [nameLabel.cell, switchLabel.cell, imageView?.cell]
     }
 
     override func updateLabelColors(highlighted: Bool, enabled: Bool) {

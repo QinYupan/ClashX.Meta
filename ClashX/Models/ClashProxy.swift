@@ -93,6 +93,11 @@ enum ClashProxyType: Codable, Equatable {
 typealias ClashProxyName = String
 typealias ClashProviderName = String
 
+struct ProxySwitchEvent {
+    let proxyName: ClashProxyName
+    let detail: String
+}
+
 class ClashProxySpeedHistory: Codable {
     let time: Date
     let delay: Int
@@ -136,6 +141,7 @@ class ClashProxy: Codable {
     let history: [ClashProxySpeedHistory]
     private let extra: [String: ClashProxySpeedTestResult]?
     let testUrl: String?
+    let expectedStatus: String?
     let now: ClashProxyName?
     let alive: Bool?
     weak var enclosingResp: ClashProxyResp?
@@ -179,7 +185,7 @@ class ClashProxy: Codable {
     lazy var isSpeedTestable: Bool = !speedtestAble.isEmpty
 
     private enum CodingKeys: String, CodingKey {
-        case type, all, history, extra, testUrl, now, name, udp, xudp, tfo, id, alive, hidden
+        case type, all, history, extra, testUrl, expectedStatus, now, name, udp, xudp, tfo, id, alive, hidden
     }
 
     func history(for testUrl: String?) -> [ClashProxySpeedHistory] {
@@ -192,12 +198,35 @@ class ClashProxy: Codable {
         return extra?[testUrl]?.alive
     }
 
+    func latestBatchTime(for testUrl: String?) -> Date? {
+        all?
+            .compactMap({ enclosingResp?.proxiesMap[$0]?.history(for: testUrl).last?.time })
+            .max()
+    }
+
+    func latestBatchHistory(for proxy: ClashProxy, testUrl: String?) -> ClashProxySpeedHistory? {
+        let batchWindow: TimeInterval = 30
+        guard let latestTime = latestBatchTime(for: testUrl),
+            let history = proxy.history(for: testUrl).last,
+            latestTime.timeIntervalSince(history.time) <= batchWindow
+        else { return nil }
+        return history
+    }
+
     var displayTestUrl: String? {
         if let testUrl, !testUrl.isEmpty { return testUrl }
         return all?
             .compactMap { enclosingResp?.proxiesMap[$0] }
             .first { $0.type.isAutoGroup && !($0.testUrl ?? "").isEmpty }?
             .testUrl
+    }
+
+    var displayExpectedStatus: String? {
+        if let expectedStatus, !expectedStatus.isEmpty { return expectedStatus }
+        return all?
+            .compactMap { enclosingResp?.proxiesMap[$0] }
+            .first { $0.type.isAutoGroup && !($0.expectedStatus ?? "").isEmpty }?
+            .expectedStatus
     }
 
     lazy var maxProxyNameLength: CGFloat = {
