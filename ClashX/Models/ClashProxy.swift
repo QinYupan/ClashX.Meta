@@ -223,9 +223,10 @@ class ClashProxy: Codable {
 
     var displayExpectedStatus: String? {
         if let expectedStatus, !expectedStatus.isEmpty { return expectedStatus }
+        guard let url = displayTestUrl else { return nil }
         return all?
             .compactMap { enclosingResp?.proxiesMap[$0] }
-            .first { $0.type.isAutoGroup && !($0.expectedStatus ?? "").isEmpty }?
+            .first { $0.type.isAutoGroup && $0.testUrl == url }?
             .expectedStatus
     }
 
@@ -292,6 +293,7 @@ class ClashProxyResp {
         enclosingProviderResp = providerResp
         for provider in providerResp.providers.values {
             for proxy in provider.proxies {
+                proxy.enclosingResp = self
                 proxy.enclosingProvider = provider
                 proxiesMap[proxy.name] = proxy
                 proxies.append(proxy)

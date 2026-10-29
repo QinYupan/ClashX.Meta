@@ -53,17 +53,20 @@ class ProxyGroupSpeedTestMenuItem: NSMenuItem {
     @objc func healthCheck() {
         guard testType == .reTest else { return }
 		Task {
-			let group = await currentProxyGroup()
-            _ = await ProxyHealthCheckManager.shared.getGroupDelay(groupName: group.name,
-                                                                   url: group.displayTestUrl,
-                                                                   expectedStatus: group.displayExpectedStatus)
+			let benchmark = await currentBenchmark()
+            _ = await ProxyHealthCheckManager.shared.getGroupDelay(groupName: benchmark.group.name,
+                                                                   url: benchmark.url,
+                                                                   expectedStatus: benchmark.expectedStatus)
 		}
         menu?.cancelTracking()
     }
 
-    func currentProxyGroup() async -> ClashProxy {
+    func currentBenchmark() async -> (group: ClashProxy, url: String?, expectedStatus: String?) {
         let response = await ApiRequest.getMergedProxyData()
-        return response.proxiesMap[proxyGroup.name] ?? proxyGroup
+        return withExtendedLifetime(response) {
+            let group = response.proxiesMap[proxyGroup.name] ?? proxyGroup
+            return (group, group.displayTestUrl, group.displayExpectedStatus)
+        }
     }
 
     @objc private func proxyGroupInfoUpdate(note: Notification) {
@@ -138,15 +141,16 @@ private class ProxyGroupSpeedTestMenuItemView: MenuItemBaseView {
     @MainActor
     private func startBenchmark() async {
         guard let menuItem = enclosingMenuItem as? ProxyGroupSpeedTestMenuItem else { return }
-        let group = await menuItem.currentProxyGroup()
+        let benchmark = await menuItem.currentBenchmark()
+        let group = benchmark.group
 
         label.stringValue = NSLocalizedString("Testing", comment: "")
         enclosingMenuItem?.isEnabled = false
         setNeedsDisplay()
 
         let delays = await ProxyHealthCheckManager.shared.getGroupDelay(groupName: group.name,
-                                                                        url: group.displayTestUrl,
-                                                                        expectedStatus: group.displayExpectedStatus)
+                                                                        url: benchmark.url,
+                                                                        expectedStatus: benchmark.expectedStatus)
         guard let menu = enclosingMenuItem else { return }
 
         group.all?.forEach { proxyName in
