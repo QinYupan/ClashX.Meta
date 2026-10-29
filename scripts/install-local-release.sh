@@ -19,6 +19,7 @@ else
 fi
 
 quit_app() {
+    if ! pgrep -x "ClashX Meta" >/dev/null; then return 0; fi
     osascript -e 'with timeout of 10 seconds' -e 'tell application "ClashX Meta" to quit' -e 'end timeout'
     for _ in {1..15}; do
         if ! pgrep -x "ClashX Meta" >/dev/null; then return 0; fi
@@ -70,7 +71,7 @@ plist="$app/Contents/Info.plist"
 version=$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$plist")
 build=$(/usr/libexec/PlistBuddy -c 'Print CFBundleVersion' "$plist")
 core_version=$(/usr/libexec/PlistBuddy -c 'Print coreVersion' "$plist")
-[[ "$version" == v1.4.43 && "$build" == 741 && "$core_version" == v1.19.32 ]] ||
+[[ "$version" == v1.4.47 && "$build" == 801 && "$core_version" == v1.19.33 ]] ||
     { echo "安装包版本不符合本地发布版本。" >&2; exit 1; }
 echo "安装包校验通过：$version ($build)，Mihomo $core_version"
 if $check_only; then exit 0; fi

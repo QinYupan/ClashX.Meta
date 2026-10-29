@@ -32,7 +32,7 @@ elif name == "open":
         state["running"] = True
         state["active"] = marker
 elif name == "curl":
-    version = "v1.19.32" if fault not in ["startup-fails", "rollback-quit-fails", "park-fails", "restore-fails", "reopen-fails"] else "v1.19.28"
+    version = "v1.19.33" if fault not in ["startup-fails", "rollback-quit-fails", "park-fails", "restore-fails", "reopen-fails"] else "v1.19.28"
     print(json.dumps({"version": version}))
 elif name == "mv":
     if fault == "promote-fails" and ".clashx-meta-install." in args[0] and args[0].endswith("ClashX Meta.app"):
@@ -48,7 +48,7 @@ sys.exit(code)
 """
 
 
-def run_case(fault="", check_only=False, invalid_version=False):
+def run_case(fault="", check_only=False, invalid_version=False, initially_running=True):
     source = Path(__file__).with_name("install-local-release.sh").read_text()
     with tempfile.TemporaryDirectory(prefix="clashx-install-test-") as temporary:
         root = Path(temporary)
@@ -58,7 +58,7 @@ def run_case(fault="", check_only=False, invalid_version=False):
         target.mkdir()
         (target / "marker").write_text("old")
         state_path = root / "state.json"
-        state_path.write_text(json.dumps({"running": True, "active": "old", "quits": 0, "calls": []}))
+        state_path.write_text(json.dumps({"running": initially_running, "active": "old", "quits": 0, "calls": []}))
         commands = root / "bin"
         commands.mkdir()
         mock = commands / "mock"
@@ -74,9 +74,9 @@ def run_case(fault="", check_only=False, invalid_version=False):
             package.writestr(
                 "ClashX Meta.app/Contents/Info.plist",
                 plistlib.dumps({
-                    "CFBundleShortVersionString": "v1.0" if invalid_version else "v1.4.43",
-                    "CFBundleVersion": "741",
-                    "coreVersion": "v1.19.32",
+                    "CFBundleShortVersionString": "v1.0" if invalid_version else "v1.4.47",
+                    "CFBundleVersion": "801",
+                    "coreVersion": "v1.19.33",
                 }),
             )
         environment = {
@@ -120,14 +120,17 @@ def run_case(fault="", check_only=False, invalid_version=False):
             assert "安装完成" in result.stdout, result.stdout
         if check_only or invalid_version:
             assert not any(name in state["calls"] for name in ["osascript", "open", "mv", "defaults"])
+        if not initially_running:
+            assert state["quits"] == 0, result.stdout
         if fault in ["rollback-quit-fails", "park-fails", "restore-fails", "reopen-fails"]:
             assert list(applications.glob(".clashx-meta-install.*"))
-        print(f"PASS {fault or ('invalid-version' if invalid_version else 'check-only' if check_only else 'install')}")
+        print(f"PASS {fault or ('invalid-version' if invalid_version else 'check-only' if check_only else 'install' if initially_running else 'install-stopped')}")
 
 
 if __name__ == "__main__":
     run_case(check_only=True)
     run_case(invalid_version=True)
     run_case()
+    run_case(initially_running=False)
     for fault in ["quit-fails", "promote-fails", "startup-fails", "rollback-quit-fails", "park-fails", "restore-fails", "reopen-fails"]:
         run_case(fault=fault)
