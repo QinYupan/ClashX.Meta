@@ -36,7 +36,7 @@
 
 ### 本地定制构建
 
-客户端基于官方稳定版 v1.4.47，当前本地构建号为 801，面向 Apple Silicon（arm64），内置 Mihomo v1.19.33 和 MetaCubeXD v1.273.1。
+客户端基于官方稳定版 v1.4.47，当前本地构建号为 802，面向 Apple Silicon（arm64），内置 Mihomo v1.19.33 和 MetaCubeXD v1.273.1。
 Debug 和 Release 的版本号保存在 Xcode 项目设置中；内核版本由 `ClashX/Info.plist` 的 `coreVersion` 标识。
 
 复用已解析依赖的 DerivedData 目录构建：
@@ -48,18 +48,20 @@ xcodebuild -project ClashX.xcodeproj -scheme 'ClashX Meta' \
   ARCHS=arm64 ONLY_ACTIVE_ARCH=YES build
 ```
 
-`DERIVED` 应指向已有的 Xcode 构建缓存目录。安装前须对生成的应用进行签名校验，退出正在运行的客户端，并备份旧应用。内置内核更新时须同步 `ClashProcess.metaCoreMd5`，否则启动校验会失败。定制客户端应关闭 Sparkle 自动更新。
+`DERIVED` 应指向已有的 Xcode 构建缓存目录。安装前须对生成的应用进行签名校验；退出、备份、替换和启动由安装脚本在同一次调用内连续完成。内置内核更新时须同步 `ClashProcess.metaCoreMd5`，否则启动校验会失败。定制客户端应关闭 Sparkle 自动更新。
 
 将签名后的应用用 `ditto -c -k --sequesterRsrc --keepParent` 打包为 ZIP 后，执行：
 
 ```sh
 bash scripts/install-local-release.sh --check "/path/to/ClashX Meta.zip"
-bash scripts/install-local-release.sh "/path/to/ClashX Meta.zip"
+bash scripts/install-local-release.sh --confirm-quit "/path/to/ClashX Meta.zip"
 ```
 
-`--check` 仅解包并校验签名与发布版本。安装命令先在 `/Applications` 暂存应用，再退出旧客户端、保留带时间戳的备份、替换应用并启动。默认控制接口 `127.0.0.1:9090` 必须在启动后返回 Mihomo v1.19.33，否则尝试恢复旧应用。恢复步骤失败时保留备份和暂存目录，并报告错误。安装会短暂中断代理，不会重启 macOS。
+`--check` 仅解包并校验签名与发布版本。安装命令先在 `/Applications` 暂存应用，再退出旧客户端、保留带时间戳的备份、替换应用并启动。`--confirm-quit` 需要 Python 3 和 Peekaboo，仅自动确认 ClashX 自身的退出弹窗。整个安装事务由同一入口执行，失败时回滚；不要预先单独退出应用。客户端收到退出指令后先异步清理再真正退出，AppleEvent 会返回 `-128`，因此安装脚本忽略该回执并轮询等待进程退出；只有确认进程不存在才继续替换。默认控制接口 `127.0.0.1:9090` 必须在启动后返回 Mihomo v1.19.33，否则尝试恢复旧应用。恢复步骤失败时保留备份和暂存目录，并报告错误。安装会短暂中断代理，不会重启 macOS。
 
 运行 `python3 scripts/test_install_local_release.py` 可在临时目录中验证安装及恢复失败流程；测试替换进程控制命令，不操作已安装的应用。
+
+运行 `python3 scripts/test_proxy_benchmark.py --derived-data "$DERIVED"` 可验证订阅节点刷新后的分组关联、测速 URL 与状态码继承，以及响应缓存被替换后的测速参数。测试直接编译生产模型和菜单测速参数方法，复用已有 SwiftyJSON 构建产物，不启动应用或访问代理节点。添加 `--source-ref <本地提交>` 可对照修复前的行为。
 
 ## 配置
 

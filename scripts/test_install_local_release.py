@@ -3,8 +3,13 @@ import os
 from pathlib import Path
 import plistlib
 import subprocess
+import sys
 import tempfile
+import time
 import zipfile
+from unittest.mock import Mock, patch
+
+from confirm_quit_install import quit_target, watch
 
 
 MOCK = """#!/usr/bin/env python3
@@ -32,7 +37,7 @@ elif name == "open":
         state["running"] = True
         state["active"] = marker
 elif name == "curl":
-    version = "v1.19.33" if fault not in ["startup-fails", "rollback-quit-fails", "park-fails", "restore-fails", "reopen-fails"] else "v1.19.28"
+    version = "v1.19.33" if fault not in ["startup-fails", "rollback-quit-fails", "park-fails", "restore-fails", "reopen-fails", "interrupt"] else "v1.19.28"
     print(json.dumps({"version": version}))
 elif name == "mv":
     if fault == "promote-fails" and ".clashx-meta-install." in args[0] and args[0].endswith("ClashX Meta.app"):
@@ -75,7 +80,7 @@ def run_case(fault="", check_only=False, invalid_version=False, initially_runnin
                 "ClashX Meta.app/Contents/Info.plist",
                 plistlib.dumps({
                     "CFBundleShortVersionString": "v1.0" if invalid_version else "v1.4.47",
-                    "CFBundleVersion": "801",
+                    "CFBundleVersion": "802",
                     "coreVersion": "v1.19.33",
                 }),
             )
@@ -89,10 +94,35 @@ def run_case(fault="", check_only=False, invalid_version=False, initially_runnin
         arguments = ["bash", str(installer)]
         if check_only:
             arguments.append("--check")
-        result = subprocess.run(
-            [*arguments, str(archive)], env=environment, text=True,
-            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=20,
-        )
+        if fault == "interrupt":
+            process = subprocess.Popen(
+                [*arguments, str(archive)], env=environment, text=True,
+                stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+            )
+            try:
+                deadline = time.monotonic() + 10
+                while True:
+                    try:
+                        active = json.loads(state_path.read_text())["active"]
+                    except json.JSONDecodeError:
+                        active = None
+                    if active == "new":
+                        break
+                    assert process.poll() is None and time.monotonic() < deadline
+                    time.sleep(0.01)
+                process.terminate()
+                output, _ = process.communicate(timeout=20)
+                assert process.returncode == 143, output
+                result = Mock(returncode=process.returncode, stdout=output)
+            finally:
+                if process.poll() is None:
+                    process.terminate()
+                    process.wait(timeout=20)
+        else:
+            result = subprocess.run(
+                [*arguments, str(archive)], env=environment, text=True,
+                stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=20,
+            )
         state = json.loads(state_path.read_text())
         backups = list(applications.glob("ClashX Meta.app.backup-*"))
         expected_failure = bool(fault or invalid_version)
@@ -127,7 +157,73 @@ def run_case(fault="", check_only=False, invalid_version=False, initially_runnin
         print(f"PASS {fault or ('invalid-version' if invalid_version else 'check-only' if check_only else 'install' if initially_running else 'install-stopped')}")
 
 
+def test_quit_confirmation():
+    dialog = {
+        "success": True,
+        "data": {"textElements": ["退出ClashX?"], "buttons": ["取消", "退出"]},
+        "target_identity": {"pid": 123, "window_id": 456},
+    }
+    assert quit_target(dialog) == ("退出", "456")
+    unrelated = {**dialog, "data": {"textElements": ["删除配置？"], "buttons": ["退出"]}}
+    assert quit_target(unrelated) is None
+    assert quit_target({**dialog, "target_identity": {}}) is None
+    for observation, clicks in [(dialog, 1), (unrelated, 0)]:
+        commands = []
+
+        def run(arguments, **kwargs):
+            commands.append(arguments)
+            payload = observation if "list" in arguments else {"success": True}
+            return Mock(stdout=json.dumps(payload))
+
+        parents = [123, 123, 1] if clicks else [123, 1]
+        with patch("confirm_quit_install.os.getppid", side_effect=parents), \
+                patch("confirm_quit_install.subprocess.run", side_effect=run), \
+                patch("confirm_quit_install.time.sleep"):
+            watch(123)
+            assert sum("click" in command for command in commands) == clicks
+    with patch("confirm_quit_install.os.getppid", side_effect=[123, 1]), \
+            patch("confirm_quit_install.subprocess.run", return_value=Mock(stdout=json.dumps(dialog))) as run:
+        watch(123)
+        assert run.call_count == 1
+    print("PASS quit confirmation, dialog isolation, and parent-exit cleanup")
+
+
+def test_confirmation_interrupt():
+    with tempfile.TemporaryDirectory(prefix="clashx-quit-helper-test-") as temporary:
+        root = Path(temporary)
+        command = root / "peekaboo"
+        pid_file = root / "peekaboo.pid"
+        command.write_text('#!/bin/bash\necho $$ > "$QUIT_TEST_PID"\nexec sleep 30\n')
+        command.chmod(0o755)
+        environment = {**os.environ, "PATH": f"{root}:{os.environ['PATH']}", "QUIT_TEST_PID": str(pid_file)}
+        helper = subprocess.Popen(
+            [sys.executable, str(Path(__file__).with_name("confirm_quit_install.py")), str(os.getpid())],
+            env=environment,
+        )
+        try:
+            deadline = time.monotonic() + 5
+            while not pid_file.exists():
+                assert helper.poll() is None and time.monotonic() < deadline
+                time.sleep(0.01)
+            helper.terminate()
+            assert helper.wait(timeout=5) == 143
+            try:
+                os.kill(int(pid_file.read_text()), 0)
+            except ProcessLookupError:
+                pass
+            else:
+                raise AssertionError("Quit helper left its UI subprocess running")
+        finally:
+            if helper.poll() is None:
+                helper.terminate()
+                helper.wait(timeout=5)
+    print("PASS quit helper SIGTERM terminates and reaps its UI subprocess")
+
+
 if __name__ == "__main__":
+    test_quit_confirmation()
+    test_confirmation_interrupt()
+    run_case(fault="interrupt")
     run_case(check_only=True)
     run_case(invalid_version=True)
     run_case()
