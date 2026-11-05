@@ -80,7 +80,7 @@ def run_case(fault="", check_only=False, invalid_version=False, initially_runnin
                 "ClashX Meta.app/Contents/Info.plist",
                 plistlib.dumps({
                     "CFBundleShortVersionString": "v1.0" if invalid_version else "v1.4.47",
-                    "CFBundleVersion": "802",
+                    "CFBundleVersion": "803",
                     "coreVersion": "v1.19.33",
                 }),
             )

@@ -112,6 +112,44 @@ struct BenchmarkTests {
         let menu = MenuProbe(ordinary.proxiesMap["selector"]!)
         // The runner inserts the production accessor for current or baseline sources.
         // SNAPSHOT_CHECK
+
+        let target = MenuItemProbe("selector", url: urlA)
+        let otherURL = MenuItemProbe("selector", url: urlB)
+        let otherGroup = MenuItemProbe("autoB", url: urlB)
+        let sameURLGroup = MenuItemProbe("autoA", url: urlA)
+        let otherNode = MenuItemProbe("selector", url: urlA, node: "another-node")
+        let items = [target, otherURL, otherGroup, sameURLGroup, otherNode]
+        for item in items {
+            NotificationCenter.default.addObserver(
+                item, selector: #selector(MenuItemProbe.updateDelayNotification(note:)),
+                name: .speedTestFinishForProxy, object: nil
+            )
+        }
+        defer { items.forEach { NotificationCenter.default.removeObserver($0) } }
+        let response = makeResponse()
+        let group = response.proxiesMap["selector"]!
+        MenuItemProbe.publish(group: group, url: urlA)
+        check(target.rawDelay == 150, "matching group, URL and node receive the result")
+        check(otherGroup.rawDelay == nil, "same node in another strategy keeps its result")
+        check(sameURLGroup.rawDelay == nil, "same URL does not bypass group isolation")
+        check(otherURL.rawDelay == nil, "an old URL result cannot overwrite the current URL")
+        check(otherNode.rawDelay == nil, "another node does not receive the result")
+        MenuItemProbe.publish(group: group, url: urlA, delayStr: "fail", delay: 0)
+        check(target.rawDelay == 0 && target.currentDelay == "fail", "matching failure clears prior success")
+        let unscoped = Notification(
+            name: .speedTestFinishForProxy, object: nil,
+            userInfo: ["proxyName": "node", "delay": "300 ms", "rawValue": 300]
+        )
+        target.updateDelayNotification(note: unscoped)
+        check(target.rawDelay == 0, "unscoped notifications cannot overwrite results")
+        let defaultURL = MenuItemProbe("selector", url: nil)
+        NotificationCenter.default.addObserver(
+            defaultURL, selector: #selector(MenuItemProbe.updateDelayNotification(note:)),
+            name: .speedTestFinishForProxy, object: nil
+        )
+        defer { NotificationCenter.default.removeObserver(defaultURL) }
+        MenuItemProbe.publish(group: group, url: nil)
+        check(defaultURL.rawDelay == 150, "default URL results retain their group context")
         print("\(checks - failures)/\(checks) checks passed")
         if failures > 0 { exit(1) }
     }

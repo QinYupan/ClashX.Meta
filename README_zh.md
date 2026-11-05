@@ -36,7 +36,7 @@
 
 ### 本地定制构建
 
-客户端基于官方稳定版 v1.4.47，当前本地构建号为 802，面向 Apple Silicon（arm64），内置 Mihomo v1.19.33 和 MetaCubeXD v1.273.1。
+客户端基于官方稳定版 v1.4.47，当前本地构建号为 803，面向 Apple Silicon（arm64），内置 Mihomo v1.19.33 和 MetaCubeXD v1.273.1。
 Debug 和 Release 的版本号保存在 Xcode 项目设置中；内核版本由 `ClashX/Info.plist` 的 `coreVersion` 标识。
 
 复用已解析依赖的 DerivedData 目录构建：
@@ -61,7 +61,7 @@ bash scripts/install-local-release.sh --confirm-quit "/path/to/ClashX Meta.zip"
 
 运行 `python3 scripts/test_install_local_release.py` 可在临时目录中验证安装及恢复失败流程；测试替换进程控制命令，不操作已安装的应用。
 
-运行 `python3 scripts/test_proxy_benchmark.py --derived-data "$DERIVED"` 可验证订阅节点刷新后的分组关联、测速 URL 与状态码继承，以及响应缓存被替换后的测速参数。测试直接编译生产模型和菜单测速参数方法，复用已有 SwiftyJSON 构建产物，不启动应用或访问代理节点。添加 `--source-ref <本地提交>` 可对照修复前的行为。
+运行 `python3 scripts/test_proxy_benchmark.py --derived-data "$DERIVED"` 可验证订阅节点刷新后的分组关联、测速 URL 与状态码继承、响应缓存被替换后的测速参数，以及测速通知按策略组、URL 和节点隔离。测试直接编译生产模型、菜单测速参数和通知处理方法，复用已有 SwiftyJSON 构建产物，不启动应用或访问代理节点。添加 `--source-ref <本地提交>` 可对照修复前的行为。
 
 ## 配置
 

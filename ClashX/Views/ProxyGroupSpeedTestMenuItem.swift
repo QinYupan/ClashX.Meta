@@ -165,6 +165,8 @@ private class ProxyGroupSpeedTestMenuItemView: MenuItemBaseView {
                 name: .speedTestFinishForProxy,
                 object: nil,
                 userInfo: ["proxyName": proxyName,
+                           "groupName": group.name,
+                           "testUrl": benchmark.url ?? "",
                            "delay": delayStr,
                            "rawValue": delay])
         }

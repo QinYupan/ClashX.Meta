@@ -79,7 +79,9 @@ class ProxyMenuItem: NSMenuItem {
     }
 
     @objc private func updateDelayNotification(note: Notification) {
-        guard let name = note.userInfo?["proxyName"] as? String, name == proxyName else {
+        guard let name = note.userInfo?["proxyName"] as? String, name == proxyName,
+              let sourceGroup = note.userInfo?["groupName"] as? String, sourceGroup == groupName,
+              let sourceUrl = note.userInfo?["testUrl"] as? String, sourceUrl == (testUrl ?? "") else {
             return
         }
         if let delay = note.userInfo?["delay"] as? String {

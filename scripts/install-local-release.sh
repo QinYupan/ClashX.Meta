@@ -98,7 +98,7 @@ plist="$app/Contents/Info.plist"
 version=$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$plist")
 build=$(/usr/libexec/PlistBuddy -c 'Print CFBundleVersion' "$plist")
 core_version=$(/usr/libexec/PlistBuddy -c 'Print coreVersion' "$plist")
-[[ "$version" == v1.4.47 && "$build" == 802 && "$core_version" == v1.19.33 ]] ||
+[[ "$version" == v1.4.47 && "$build" == 803 && "$core_version" == v1.19.33 ]] ||
     { echo "安装包版本不符合本地发布版本。" >&2; exit 1; }
 echo "安装包校验通过：$version ($build)，Mihomo $core_version"
 if $check_only; then exit 0; fi
